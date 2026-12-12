@@ -31,6 +31,7 @@
 
 #include "ariadne-neural-function.hpp"
 #include "ariadne-testing.hpp"
+#include "function/symbolic_function.hpp"
 #include "logging/test_runner.hpp"
 
 using namespace Ariadne;
