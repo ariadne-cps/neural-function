@@ -77,8 +77,9 @@ X neural_activate(const X& value, NeuralActivation activation,
             return sigmoid_kernel(value);
         case NeuralActivation::Softplus:
             return softplus_kernel(value);
+        default:
+            throw std::invalid_argument("Unknown neural activation");
     }
-    throw std::invalid_argument("Unknown neural activation");
 }
 
 /** @brief Apply an activation via elementary operations in a supplied algebra.
