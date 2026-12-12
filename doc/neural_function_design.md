@@ -29,3 +29,20 @@ policy; no artificial derivative at a kink is supplied. This first adapter
 does not yet claim specialized MP evaluation, optimized CPU dispatch, local
 ReLU derivatives or proven dispatch preservation through Symbolic.
 Implementation and new tests must be validated by CI before acceptance.
+
+
+## P02b — Shared activation policy and numerical-domain acceptance tests
+
+`neural_activate` shares Identity, ReLU and Tanh and dispatches Sigmoid and
+Softplus to explicit kernels. `neural_activate_elementary` shares their
+elementary definitions for Formula and Taylor; the DP bounds evaluator
+retains its native stable kernels and all finite-value checks. The affine
+and activation primitives are reusable independently of Formula expansion.
+The tests add affine MP point/bounds/derivative oracles, DP/MP approximate,
+validated, bounds-coefficient and interval-coefficient Taylor variants,
+input-remainder checks, ReLU boundary and crossing checks, and a two-layer
+smooth chain rule including the second derivative. Approximate Taylor
+is not treated as a rigorous enclosure; unsupported nonsmooth operations
+retain the underlying Function algebra contract. No claim is made that
+all nonlinear networks remain finite in every arithmetic domain.
+CI validation pending; maintainer formatting remains separate.

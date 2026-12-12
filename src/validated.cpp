@@ -54,20 +54,11 @@ FloatDPBounds checked(FloatDPBounds value) {
 }
 
 FloatDPBounds activate(const FloatDPBounds& interval, NeuralActivation activation) {
-    switch (activation) {
-        case NeuralActivation::Relu:
-            return max(interval, exact(0.0));
-        case NeuralActivation::Tanh:
-            return tanh(interval);
-        case NeuralActivation::Sigmoid:
-            return sigmoid(interval);
-        case NeuralActivation::Softplus:
-            return softplus(interval);
-        // NeuralNetwork validates all activations before an immutable
-        // snapshot is created; Identity is the sole remaining activation.
-        default:
-            return interval;
-    }
+    return neural_activate(
+        interval, activation,
+        [](const FloatDPBounds&, double coefficient) { return exact(coefficient); },
+        [](const FloatDPBounds& x) { return sigmoid(x); },
+        [](const FloatDPBounds& x) { return softplus(x); });
 }
 
 } // namespace

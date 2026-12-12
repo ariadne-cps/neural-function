@@ -26,8 +26,10 @@
  *  @brief Check the effective neural function adapter against mathematical oracles.
  */
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
+#include <type_traits>
 
 #include "ariadne-neural-function.hpp"
 #include "ariadne-testing.hpp"
@@ -91,6 +93,101 @@ class TestFunction : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)f(Vector<FloatDPApproximation>({1, 2}, dp)));
     }
 
+    template<class M, class F>
+    void check_validated_taylor(const EffectiveVectorMultivariateFunction& f,
+                                const Sweeper<F>& sweeper) {
+        auto x = M::coordinate(1u, 0u, sweeper);
+        x.set_error(1u);
+        const auto output = f(Vector<M>{x});
+        ARIADNE_TESTING_EXPECT_EQUAL(output.size(), 1u);
+        const auto range = output[0].range();
+        // 2*x + 1/2, x in [-1,1] with independent error [-1,1].
+        const auto lo = range.lower_bound().raw().get_d();
+        const auto hi = range.upper_bound().raw().get_d();
+        ARIADNE_TESTING_PROVE(lo <= -3.5 && hi >= 4.5);
+        ARIADNE_TESTING_PROVE(lo > -3.51 && hi < 4.51);
+        const Vector<Bounds<F>> center{Bounds<F>(0, sweeper.precision())};
+        const auto at_center = evaluate(output[0], center);
+        ARIADNE_TESTING_PROVE(refines(std::remove_cv_t<decltype(at_center)>(-1.5_x, 2.5_x, sweeper.precision()), at_center));
+    }
+
+    template<class M, class F>
+    void check_approximate_taylor(const EffectiveVectorMultivariateFunction& f,
+                                  const Sweeper<F>& sweeper) {
+        const auto x = M::coordinate(1u, 0u, sweeper);
+        const auto output = f(Vector<M>{x});
+        const Vector<Approximation<F>> point{Approximation<F>(0.5_x, sweeper.precision())};
+        const auto value = evaluate(output[0], point);
+        ARIADNE_TESTING_EXPECT_SAME(value, Approximation<F>(1.5_x, sweeper.precision()));
+    }
+
+    void test_numeric_domains() {
+        const NeuralParameterSnapshot snapshot(NeuralNetwork(1, {{1, NeuralActivation::Identity}}),
+                                               {2.0, 0.5});
+        const auto f = make_function(snapshot);
+        const MultiplePrecision mp(128u);
+        const Vector<FloatMPApproximation> point{FloatMPApproximation(0.5_x, mp)};
+        const auto value = f(point);
+        ARIADNE_TESTING_EXPECT_SAME(value[0], FloatMPApproximation(1.5_x, mp));
+        const Vector<FloatMPBounds> input{FloatMPBounds(-1, 2, mp)};
+        const auto bounds = f(input);
+        ARIADNE_TESTING_EXPECT_SAME(bounds[0], FloatMPBounds(-1.5_x, 4.5_x, mp));
+        const auto derivative_value = f.derivative(0u)(point);
+        ARIADNE_TESTING_EXPECT_SAME(derivative_value[0], FloatMPApproximation(2, mp));
+
+        const Sweeper<FloatDP> dp_sweeper = ThresholdSweeper<FloatDP>(dp, 1e-12);
+        const Sweeper<FloatMP> mp_sweeper = ThresholdSweeper<FloatMP>(
+            mp, FloatMP(pow(two, -64), mp));
+        check_validated_taylor<ValidatedTaylorModelDP>(f, dp_sweeper);
+        check_validated_taylor<ValidatedBoundsTaylorModelDP>(f, dp_sweeper);
+        check_validated_taylor<ValidatedIntervalTaylorModelDP>(f, dp_sweeper);
+        check_validated_taylor<ValidatedTaylorModelMP>(f, mp_sweeper);
+        check_validated_taylor<ValidatedBoundsTaylorModelMP>(f, mp_sweeper);
+        check_validated_taylor<ValidatedIntervalTaylorModelMP>(f, mp_sweeper);
+        check_approximate_taylor<ApproximateTaylorModelDP>(f, dp_sweeper);
+        check_approximate_taylor<ApproximateTaylorModelMP>(f, mp_sweeper);
+    }
+
+    void test_relu_boundary() {
+        const NeuralParameterSnapshot snapshot(NeuralNetwork(1, {{1, NeuralActivation::Relu}}),
+                                               {2.0, 0.0});
+        const auto f = make_function(snapshot);
+        for (const double x: {-0.5, -0.125, 0.0, 0.125, 0.5}) {
+            const Vector<FloatDPApproximation> point{FloatDPApproximation(ExactDouble(x), dp)};
+            const auto value = f(point);
+            ARIADNE_TESTING_EXPECT_EQUAL(value[0].raw().get_d(), std::max(0.0, 2.0 * x));
+        }
+        const FloatDPBoundsVector crossing{FloatDPBounds(-1, 1, dp)};
+        const auto bounds = f(crossing);
+        ARIADNE_TESTING_EXPECT_SAME(bounds[0], FloatDPBounds(0, 2, dp));
+        const Sweeper<FloatDP> sweeper = ThresholdSweeper<FloatDP>(dp, 1e-12);
+        const auto x = ValidatedTaylorModelDP::coordinate(1u, 0u, sweeper);
+        const auto models = f(Vector<ValidatedTaylorModelDP>{x});
+        for (const double p: {-0.5, 0.0, 0.5}) {
+            const Vector<FloatDPBounds> point{FloatDPBounds(ExactDouble(p), dp)};
+            const auto enclosure = evaluate(models[0], point);
+            const auto expected = std::max(0.0, 2.0 * p);
+            ARIADNE_TESTING_PROVE(enclosure.lower_raw().get_d() <= expected);
+            ARIADNE_TESTING_PROVE(enclosure.upper_raw().get_d() >= expected);
+        }
+        // Function deliberately rejects a global derivative of nonsmooth max.
+        ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error, (void)f.derivative(0u));
+    }
+
+    void test_smooth_chain_rule() {
+        const NeuralParameterSnapshot snapshot(
+            NeuralNetwork(1, {{1, NeuralActivation::Tanh}, {1, NeuralActivation::Identity}}),
+            {2.0, 1.0, 3.0, 0.5});
+        const auto f = make_function(snapshot);
+        const Vector<FloatDPApproximation> point{FloatDPApproximation(-0.5_x, dp)};
+        const auto value = f(point);
+        const auto first = f.derivative(0u)(point);
+        const auto second = f.derivative(0u).derivative(0u)(point);
+        ARIADNE_TESTING_EXPECT_SAME(value[0], FloatDPApproximation(0.5_x, dp));
+        ARIADNE_TESTING_EXPECT_SAME(first[0], FloatDPApproximation(6, dp));
+        ARIADNE_TESTING_EXPECT_SAME(second[0], FloatDPApproximation(0, dp));
+    }
+
     void test_activations_and_derivatives() {
         for (const auto activation: {NeuralActivation::Identity, NeuralActivation::Relu,
                                      NeuralActivation::Tanh, NeuralActivation::Sigmoid,
@@ -117,5 +214,8 @@ int main(int argc, char** argv) {
     ARIADNE_TESTING_ADD_TEST(TestFunction, test_affine_composition_and_identity);
     ARIADNE_TESTING_ADD_TEST(TestFunction, test_validated_dispatch);
     ARIADNE_TESTING_ADD_TEST(TestFunction, test_activations_and_derivatives);
+    ARIADNE_TESTING_ADD_TEST(TestFunction, test_numeric_domains);
+    ARIADNE_TESTING_ADD_TEST(TestFunction, test_relu_boundary);
+    ARIADNE_TESTING_ADD_TEST(TestFunction, test_smooth_chain_rule);
     return Ariadne::Testing::run_logging_suite(ariadne_test_suite, argc, argv);
 }

@@ -51,18 +51,10 @@ F exact_formula(double value) {
 }
 
 F activate_formula(const F& value, NeuralActivation activation) {
-    switch (activation) {
-        case NeuralActivation::Relu:
-            return max(value, exact_formula(0.0));
-        case NeuralActivation::Tanh:
-            return tanh(value);
-        case NeuralActivation::Sigmoid:
-            return rec(exact_formula(1.0) + exp(-value));
-        case NeuralActivation::Softplus:
-            return log(exact_formula(1.0) + exp(value));
-        default:
-            return value;
-    }
+    return neural_activate_elementary(
+        value, activation,
+        [](const F&, double coefficient) { return exact_formula(coefficient); },
+        [](const F& x) { return exact_formula(1.0) + x; });
 }
 
 EffectiveVectorMultivariateFormulaFunction expand(const NeuralParameterSnapshot& snapshot) {

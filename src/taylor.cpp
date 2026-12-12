@@ -54,20 +54,12 @@ void check_finite_taylor(const ValidatedTaylorModelDP& model) {
 
 ValidatedTaylorModelDP activate_taylor(
     const ValidatedTaylorModelDP& value, NeuralActivation activation) {
-    switch (activation) {
-        case NeuralActivation::Relu:
-            return max(value, value.create_constant(exact_taylor_parameter(0.0)));
-        case NeuralActivation::Tanh:
-            return tanh(value);
-        case NeuralActivation::Sigmoid:
-            return rec(1 + exp(-value));
-        case NeuralActivation::Softplus:
-            return log(1 + exp(value));
-        // NeuralNetwork validates the immutable activation; the remaining
-        // supported case is Identity.
-        default:
-            return value;
-    }
+    return neural_activate_elementary(
+        value, activation,
+        [](const ValidatedTaylorModelDP& x, double coefficient) {
+            return x.create_constant(exact_taylor_parameter(coefficient));
+        },
+        [](const ValidatedTaylorModelDP& x) { return 1 + x; });
 }
 
 } // namespace

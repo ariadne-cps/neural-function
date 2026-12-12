@@ -58,6 +58,13 @@ other calls delegate to a mathematically equivalent Formula representation.
 Global symbolic differentiation of ReLU follows Function's nonsmooth rejection
 policy. See the design journal for the remaining validation requirements.
 
+The shared layer primitives in `neural-function/layers.hpp` expose affine
+preactivations and activation policies for future relational adapters.
+The DP bounds path retains stable native Sigmoid and Softplus kernels;
+Formula and Taylor share elementary definitions. Unsupported operations
+in an underlying Function algebra (including nonsmooth derivatives)
+are not replaced with fabricated numerical results.
+
 ## Build and test
 
 ```sh

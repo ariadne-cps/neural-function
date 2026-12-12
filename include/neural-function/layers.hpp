@@ -57,6 +57,44 @@ X neural_affine_neuron(
     return sum;
 }
 
+/** @brief Apply one activation using domain-specific constant and smooth kernels.
+ *
+ * The ReLU and Tanh definitions are common. Sigmoid and Softplus callbacks
+ * may use specialized stable enclosures instead of elementary expansions.
+ */
+template<class X, class Constant, class Sigmoid, class Softplus>
+X neural_activate(const X& value, NeuralActivation activation,
+                  const Constant& constant, const Sigmoid& sigmoid_kernel,
+                  const Softplus& softplus_kernel) {
+    switch (activation) {
+        case NeuralActivation::Identity:
+            return value;
+        case NeuralActivation::Relu:
+            return max(value, constant(value, 0.0));
+        case NeuralActivation::Tanh:
+            return tanh(value);
+        case NeuralActivation::Sigmoid:
+            return sigmoid_kernel(value);
+        case NeuralActivation::Softplus:
+            return softplus_kernel(value);
+    }
+    throw std::invalid_argument("Unknown neural activation");
+}
+
+/** @brief Apply an activation via elementary operations in a supplied algebra.
+ *
+ * The constant and one-plus callbacks preserve the algebra's characteristics.
+ * For bounded numerical domains prefer stable specialized kernels if available.
+ */
+template<class X, class Constant, class OnePlus>
+X neural_activate_elementary(const X& value, NeuralActivation activation,
+                             const Constant& constant, const OnePlus& one_plus) {
+    return neural_activate(
+        value, activation, constant,
+        [&](const X& x) -> X { return rec(one_plus(exp(-x))); },
+        [&](const X& x) -> X { return log(one_plus(exp(x))); });
+}
+
 /** @brief Evaluate successive affine layers and activations in a supplied algebra.
  *
  * Activation receives a preactivation and the immutable activation kind.
