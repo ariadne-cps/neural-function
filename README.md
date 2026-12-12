@@ -46,6 +46,18 @@ auto outputs = evaluator.bounds(input_box);
 auto direct = evaluator.taylor(taylor_inputs);
 ```
 
+## Effective functions
+
+`make_function(snapshot)` constructs an effective vector function retaining the
+immutable neural snapshot. It can be composed and evaluated through Function;
+`neural_function_snapshot(f)` recovers the original snapshot from a direct
+neural representation. `load_neural_function(manifest, safetensors)` and
+`load_neural_function(directory)` reuse ANN's strict model loaders.
+Validated DP bounds and direct DP Taylor calls retain the dedicated evaluator;
+other calls delegate to a mathematically equivalent Formula representation.
+Global symbolic differentiation of ReLU follows Function's nonsmooth rejection
+policy. See the design journal for the remaining validation requirements.
+
 ## Build and test
 
 ```sh

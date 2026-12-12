@@ -152,3 +152,34 @@ def test_taylor_affine_and_snapshot():
     assert isinstance(evaluator.snapshot(), NeuralParameterSnapshot)
     with pytest.raises(ValueError):
         evaluator.taylor([])
+
+
+def test_function_adapter_and_loading(tmp_path):
+    from pyariadne_neural_function import (
+        make_function, load_neural_function, neural_function_snapshot,
+        neural_save_snapshot, neural_save_snapshot_atomic, neural_snapshot_sha256,
+        FloatDPApproximationVector, EffectiveVectorMultivariateFunction, compose,
+        derivative,
+    )
+    snap = model(NeuralActivation.Identity)
+    dp = DoublePrecision()
+    point = FloatDPApproximationVector([2], dp)
+    f = make_function(snap)
+    assert f.argument_size() == 1
+    assert f.result_size() == 1
+    assert abs(f(point)[0].raw().get_d() - 2.0) < 1e-12
+    assert abs(derivative(f, 0)(point)[0].raw().get_d() - 1.25) < 1e-12
+    identity = EffectiveVectorMultivariateFunction.identity(1)
+    assert abs(compose(f, identity)(point)[0].raw().get_d() - 2.0) < 1e-12
+    assert neural_snapshot_sha256(neural_function_snapshot(f)) == neural_snapshot_sha256(snap)
+    with pytest.raises(ValueError):
+        neural_function_snapshot(identity)
+    manifest, tensors = str(tmp_path / "model.json"), str(tmp_path / "model.safetensors")
+    neural_save_snapshot(snap, manifest, tensors)
+    loaded = load_neural_function(manifest, tensors)
+    assert neural_snapshot_sha256(neural_function_snapshot(loaded)) == neural_snapshot_sha256(snap)
+    directory = str(tmp_path / "checkpoint")
+    neural_save_snapshot_atomic(snap, directory)
+    assert abs(load_neural_function(directory)(point)[0].raw().get_d() - 2.0) < 1e-12
+    with pytest.raises((RuntimeError, ValueError)):
+        load_neural_function(str(tmp_path / "missing"))

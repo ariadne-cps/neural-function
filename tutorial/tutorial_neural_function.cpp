@@ -83,5 +83,10 @@ int main() {
         const auto outputs = NeuralValidatedEvaluator(model).bounds(bounds_input);
         std::cout << "Activation enclosure: " << outputs << '\n';
     }
+    // 5. The same snapshot is a composable effective Function.
+    const auto function = make_function(smooth);
+    const auto composed = compose(function, EffectiveVectorMultivariateFunction::identity(1u));
+    const auto result = composed(FloatDPApproximationVector({0}, dp));
+    std::cout << "Composed neural function: " << result << '\n';
     return 0;
 }

@@ -11,3 +11,21 @@ Source: [Neural Set at 55cfe2e4](https://github.com/ariadne-cps/neural-set/tree/
 ## Future work (P02)
 
 Native Function adapter, loading factory, shared mathematical primitives, derivatives and dispatch across numerical domains. None is claimed implemented in P01. Validation requires successful CI and semantic regression tests.
+
+
+## P02a — Effective function adapter and shared affine traversal
+
+The native representation owns an immutable snapshot shared by copied function
+handles and component views. A prebuilt exact-coefficient Formula DAG supplies
+the generic Function call and derivative contracts; DP bounds and direct DP
+Taylor calls dispatch to the previously validated specialized evaluator.
+The same affine traversal is reused by both evaluators and Formula construction,
+with numerical-domain-specific callbacks preserving operation order and checks.
+The public affine-neuron primitive is available to future relational adapters.
+ANN loading is reused without changing the serialized format.
+
+Global ReLU differentiation is rejected by Function's existing max derivative
+policy; no artificial derivative at a kink is supplied. This first adapter
+does not yet claim specialized MP evaluation, optimized CPU dispatch, local
+ReLU derivatives or proven dispatch preservation through Symbolic.
+Implementation and new tests must be validated by CI before acceptance.

@@ -32,6 +32,7 @@
 #include "pybind11.hpp"
 
 #include "neural-function/neural_function.hpp"
+#include "neural-function/function.hpp"
 #include "neural-function/validated.hpp"
 
 using namespace Ariadne;
@@ -62,6 +63,10 @@ pybind11::list taylor_models_to_python(const Vector<ValidatedTaylorModelDP>& mod
 
 void neural_function_submodule(pybind11::module& module) {
     module.def("neural_function_version", &neural_function_version);
+    module.def("make_function", [](const NeuralParameterSnapshot& snapshot) { return make_function(snapshot); }, pybind11::arg("snapshot"));
+    module.def("load_neural_function", pybind11::overload_cast<const std::string&, const std::string&>(&load_neural_function), pybind11::arg("manifest_path"), pybind11::arg("safetensors_path"));
+    module.def("load_neural_function", pybind11::overload_cast<const std::string&>(&load_neural_function), pybind11::arg("directory"));
+    module.def("neural_function_snapshot", &neural_function_snapshot, pybind11::arg("function"));
 
     pybind11::class_<NeuralValidatedEvaluator>(module, "NeuralValidatedEvaluator")
         .def(pybind11::init<NeuralParameterSnapshot>(), pybind11::arg("snapshot"))

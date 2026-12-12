@@ -38,6 +38,10 @@ from pyariadne_neural_function import (
     ThresholdSweeperDP,
     ValidatedTaylorModelDP,
     neural_function_version,
+    make_function,
+    compose,
+    EffectiveVectorMultivariateFunction,
+    FloatDPApproximationVector,
 )
 
 
@@ -89,6 +93,11 @@ def main():
         model = snapshot(activation, 1.0, 0.0)
         outputs = NeuralValidatedEvaluator(model).bounds(bounds_input)
         print("Activation enclosure:", outputs)
+
+    # 5. The same snapshot is a composable effective Function.
+    function = make_function(smooth)
+    composed = compose(function, EffectiveVectorMultivariateFunction.identity(1))
+    print("Composed neural function:", composed(FloatDPApproximationVector([0], dp)))
 
 
 if __name__ == "__main__":

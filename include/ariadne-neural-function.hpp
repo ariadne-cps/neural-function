@@ -32,5 +32,7 @@
 #include "ariadne-function.hpp"
 #include "neural-function/neural_function.hpp"
 #include "neural-function/validated.hpp"
+#include "neural-function/layers.hpp"
+#include "neural-function/function.hpp"
 
 #endif // ARIADNE_NEURAL_FUNCTION_MODULE_HPP

@@ -27,6 +27,7 @@
  */
 
 #include "neural-function/validated.hpp"
+#include "neural-function/layers.hpp"
 
 #include <cmath>
 #include <stdexcept>
@@ -95,20 +96,15 @@ FloatDPBoundsVector NeuralValidatedEvaluator::bounds(
         state.push_back(x);
     }
 
-    const auto& values = snapshot_.values();
-    for (const auto& layer: network.layers()) {
-        std::vector<FloatDPBounds> output;
-        output.reserve(layer.outputs);
-        for (std::size_t o = 0; o < layer.outputs; ++o) {
-            auto sum = exact(values[layer.biases_offset + o]);
-            for (std::size_t i = 0; i < layer.inputs; ++i) {
-                const auto w = exact(values[layer.weights_offset + o * layer.inputs + i]);
-                sum = checked(sum + checked(w * state[i]));
-            }
-            output.push_back(checked(activate(sum, layer.activation)));
-        }
-        state.swap(output);
-    }
+    state = neural_evaluate_layers(
+        snapshot_, std::move(state),
+        [](const FloatDPBounds&, double coefficient) { return exact(coefficient); },
+        [](FloatDPBounds& sum, double weight, const FloatDPBounds& value) {
+            sum = checked(sum + checked(exact(weight) * value));
+        },
+        [](const FloatDPBounds& value, NeuralActivation activation) {
+            return checked(activate(value, activation));
+        });
 
     FloatDPBoundsVector result(state.size(), dp);
     for (SizeType i = 0; i < state.size(); ++i)

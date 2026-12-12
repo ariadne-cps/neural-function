@@ -2,6 +2,7 @@ include(CTest)
 
 set(UNIT_TESTS
     test_neural_function
+    test_function
     test_validated
     test_taylor
     test_umbrella

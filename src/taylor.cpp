@@ -35,6 +35,7 @@
 #include "numeric/builtin.hpp"
 
 #include "neural-function/validated.hpp"
+#include "neural-function/layers.hpp"
 
 namespace Ariadne {
 namespace {
@@ -87,24 +88,20 @@ Vector<ValidatedTaylorModelDP> NeuralValidatedEvaluator::taylor(
         state.push_back(input[i]);
     }
 
-    const auto& parameters = snapshot_.values();
-    for (const auto& layer: network.layers()) {
-        std::vector<ValidatedTaylorModelDP> output;
-        output.reserve(layer.outputs);
-        for (std::size_t o = 0; o < layer.outputs; ++o) {
-            auto sum = state[0].create_constant(
-                exact_taylor_parameter(parameters[layer.biases_offset + o]));
-            for (std::size_t i = 0; i < layer.inputs; ++i) {
-                sum += state[i] * exact_taylor_parameter(
-                                      parameters[layer.weights_offset + o * layer.inputs + i]);
-                check_finite_taylor(sum);
-            }
-            auto activated = activate_taylor(sum, layer.activation);
-            check_finite_taylor(activated);
-            output.push_back(std::move(activated));
-        }
-        state.swap(output);
-    }
+    state = neural_evaluate_layers(
+        snapshot_, std::move(state),
+        [](const ValidatedTaylorModelDP& prototype, double coefficient) {
+            return prototype.create_constant(exact_taylor_parameter(coefficient));
+        },
+        [](ValidatedTaylorModelDP& sum, double weight, const ValidatedTaylorModelDP& value) {
+            sum += value * exact_taylor_parameter(weight);
+            check_finite_taylor(sum);
+        },
+        [](const ValidatedTaylorModelDP& value, NeuralActivation activation) {
+            auto result = activate_taylor(value, activation);
+            check_finite_taylor(result);
+            return result;
+        });
 
     Vector<ValidatedTaylorModelDP> result(state.size(), state[0]);
     for (SizeType i = 0; i < state.size(); ++i)
