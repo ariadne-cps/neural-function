@@ -49,13 +49,19 @@ class TestFunction : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_EQUAL(neural_snapshot_sha256(neural_function_snapshot(f)), neural_snapshot_sha256(snapshot));
         const Vector<FloatDPApproximation> point({3, 2}, dp);
         // Hidden outputs 0.5 and 10.5; final output -9.25.
-        ARIADNE_TESTING_EXPECT_SAME(f(point)[0], FloatDPApproximation(-9.25, dp));
-        ARIADNE_TESTING_EXPECT_SAME(f[0](point), f(point)[0]);
-        ARIADNE_TESTING_EXPECT_SAME(f.derivative(0u)(point)[0], FloatDPApproximation(3, dp));
-        ARIADNE_TESTING_EXPECT_SAME(f.derivative(1u)(point)[0], FloatDPApproximation(-10, dp));
+        // Keep vector owners alive across the assertion's operand callbacks.
+        const auto value = f(point);
+        const auto dx = f.derivative(0u)(point);
+        const auto dy = f.derivative(1u)(point);
+        ARIADNE_TESTING_EXPECT_SAME(value[0], FloatDPApproximation(-9.25, dp));
+        ARIADNE_TESTING_EXPECT_SAME(f[0](point), value[0]);
+        ARIADNE_TESTING_EXPECT_SAME(dx[0], FloatDPApproximation(3, dp));
+        ARIADNE_TESTING_EXPECT_SAME(dy[0], FloatDPApproximation(-10, dp));
         const auto identity = EffectiveVectorMultivariateFunction::identity(2u);
-        ARIADNE_TESTING_EXPECT_SAME(compose(f, identity)(point)[0], f(point)[0]);
-        ARIADNE_TESTING_EXPECT_SAME(evaluate(make_formula(f), point)[0], f(point)[0]);
+        const auto composed = compose(f, identity)(point);
+        const auto expanded = evaluate(make_formula(f), point);
+        ARIADNE_TESTING_EXPECT_SAME(composed[0], value[0]);
+        ARIADNE_TESTING_EXPECT_SAME(expanded[0], value[0]);
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)neural_function_snapshot(identity));
     }
 
