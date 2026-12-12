@@ -34,8 +34,8 @@
 #include "function/taylor_function.hpp"
 #include "numeric/builtin.hpp"
 
-#include "neural-function/validated.hpp"
 #include "neural-function/layers.hpp"
+#include "neural-function/validated.hpp"
 
 namespace Ariadne {
 namespace {

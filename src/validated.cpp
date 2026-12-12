@@ -27,7 +27,6 @@
  */
 
 #include "neural-function/validated.hpp"
-#include "neural-function/layers.hpp"
 
 #include <cmath>
 #include <stdexcept>
@@ -37,6 +36,8 @@
 #include "interval/interval.hpp"
 #include "numeric/builtin.hpp"
 #include "numeric/floats.hpp"
+
+#include "neural-function/layers.hpp"
 
 namespace Ariadne {
 namespace {

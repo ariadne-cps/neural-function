@@ -31,8 +31,8 @@
 
 #include "pybind11.hpp"
 
-#include "neural-function/neural_function.hpp"
 #include "neural-function/function.hpp"
+#include "neural-function/neural_function.hpp"
 #include "neural-function/validated.hpp"
 
 using namespace Ariadne;

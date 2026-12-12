@@ -31,10 +31,11 @@
 #include <stdexcept>
 #include <type_traits>
 
-#include "ariadne-neural-function.hpp"
-#include "ariadne-testing.hpp"
 #include "function/symbolic_function.hpp"
 #include "logging/test_runner.hpp"
+
+#include "ariadne-neural-function.hpp"
+#include "ariadne-testing.hpp"
 
 using namespace Ariadne;
 
@@ -43,7 +44,10 @@ class TestFunction : public Testing::ContextFixture {
     using ContextFixture::ContextFixture;
 
     void test_affine_composition_and_identity() {
-        const NeuralParameterSnapshot snapshot(NeuralNetwork(2, {{2, NeuralActivation::Identity}, {1, NeuralActivation::Identity}}),
+        const NeuralParameterSnapshot snapshot(NeuralNetwork(2, {
+                                                                    {2, NeuralActivation::Identity},
+                                                                    {1, NeuralActivation::Identity}
+        }),
                                                {2.0, -3.0, 1.0, 4.0, 0.5, -0.5, 2.0, -1.0, 0.25});
         const auto f = make_function(snapshot);
         ARIADNE_TESTING_EXPECT_EQUAL(f.argument_size(), 2u);
@@ -68,7 +72,9 @@ class TestFunction : public Testing::ContextFixture {
     }
 
     void test_validated_dispatch() {
-        const NeuralParameterSnapshot snapshot(NeuralNetwork(1, {{2, NeuralActivation::Identity}}),
+        const NeuralParameterSnapshot snapshot(NeuralNetwork(1, {
+                                                                    {2, NeuralActivation::Identity}
+        }),
                                                {2.0, -3.0, 0.5, 0.25});
         const auto f = make_function(snapshot);
         const NeuralValidatedEvaluator evaluator(snapshot);
@@ -122,7 +128,9 @@ class TestFunction : public Testing::ContextFixture {
     }
 
     void test_numeric_domains() {
-        const NeuralParameterSnapshot snapshot(NeuralNetwork(1, {{1, NeuralActivation::Identity}}),
+        const NeuralParameterSnapshot snapshot(NeuralNetwork(1, {
+                                                                    {1, NeuralActivation::Identity}
+        }),
                                                {2.0, 0.5});
         const auto f = make_function(snapshot);
         const MultiplePrecision mp(128u);
@@ -149,7 +157,9 @@ class TestFunction : public Testing::ContextFixture {
     }
 
     void test_relu_boundary() {
-        const NeuralParameterSnapshot snapshot(NeuralNetwork(1, {{1, NeuralActivation::Relu}}),
+        const NeuralParameterSnapshot snapshot(NeuralNetwork(1, {
+                                                                    {1, NeuralActivation::Relu}
+        }),
                                                {2.0, 0.0});
         const auto f = make_function(snapshot);
         for (const double x: {-0.5, -0.125, 0.0, 0.125, 0.5}) {
@@ -176,7 +186,10 @@ class TestFunction : public Testing::ContextFixture {
 
     void test_smooth_chain_rule() {
         const NeuralParameterSnapshot snapshot(
-            NeuralNetwork(1, {{1, NeuralActivation::Tanh}, {1, NeuralActivation::Identity}}),
+            NeuralNetwork(1, {
+                                 {1,     NeuralActivation::Tanh},
+                                 {1, NeuralActivation::Identity}
+        }),
             {2.0, 1.0, 3.0, 0.5});
         const auto f = make_function(snapshot);
         const Vector<FloatDPApproximation> point{FloatDPApproximation(-0.5_x, dp)};
@@ -192,17 +205,20 @@ class TestFunction : public Testing::ContextFixture {
         for (const auto activation: {NeuralActivation::Identity, NeuralActivation::Relu,
                                      NeuralActivation::Tanh, NeuralActivation::Sigmoid,
                                      NeuralActivation::Softplus}) {
-            const NeuralParameterSnapshot snapshot(NeuralNetwork(1, {{1, activation}}), {2.0, 0.0});
+            const NeuralParameterSnapshot snapshot(NeuralNetwork(1, {
+                                                                        {1, activation}
+            }),
+                                                   {2.0, 0.0});
             const auto f = make_function(snapshot);
             const Vector<FloatDPApproximation> point({0}, dp);
-            const double expected = activation == NeuralActivation::Sigmoid ? 0.5 :
-                                    activation == NeuralActivation::Softplus ? std::log(2.0) : 0.0;
+            const double expected = activation == NeuralActivation::Sigmoid ? 0.5 : activation == NeuralActivation::Softplus ? std::log(2.0)
+                                                                                                                             : 0.0;
             ARIADNE_TESTING_PROVE(std::abs(f(point)[0].raw().get_d() - expected) < 1e-12);
             if (activation == NeuralActivation::Relu) {
                 ARIADNE_TESTING_EXPECT_THROWS(std::runtime_error, (void)f.derivative(0u));
             } else {
-                const double slope = activation == NeuralActivation::Sigmoid ? 0.5 :
-                                     activation == NeuralActivation::Softplus ? 1.0 : 2.0;
+                const double slope = activation == NeuralActivation::Sigmoid ? 0.5 : activation == NeuralActivation::Softplus ? 1.0
+                                                                                                                              : 2.0;
                 ARIADNE_TESTING_PROVE(std::abs(f.derivative(0u)(point)[0].raw().get_d() - slope) < 1e-12);
             }
         }

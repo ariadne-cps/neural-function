@@ -36,10 +36,11 @@
 
 #include "ann/serialization.hpp"
 #include "function/symbolic_function.hpp"
-#include "neural-function/layers.hpp"
-#include "neural-function/validated.hpp"
 #include "numeric/builtin.hpp"
 #include "numeric/real.hpp"
+
+#include "neural-function/layers.hpp"
+#include "neural-function/validated.hpp"
 
 namespace Ariadne {
 namespace {
