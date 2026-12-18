@@ -28,14 +28,18 @@
 
 #include <algorithm>
 #include <cmath>
+#include <sstream>
 #include <stdexcept>
 #include <type_traits>
+#include <utility>
 
+#include "ann/serialization.hpp"
 #include "function/symbolic_function.hpp"
 #include "logging/test_runner.hpp"
 
 #include "ariadne-neural-function.hpp"
 #include "ariadne-testing.hpp"
+#include "neural-function/layers.hpp"
 
 using namespace Ariadne;
 
@@ -50,6 +54,7 @@ class TestFunction : public Testing::ContextFixture {
         }),
                                                {2.0, -3.0, 1.0, 4.0, 0.5, -0.5, 2.0, -1.0, 0.25});
         const auto f = make_function(snapshot);
+        ARIADNE_TESTING_EXPECT_EQUAL(f.domain().dimension(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(f.argument_size(), 2u);
         ARIADNE_TESTING_EXPECT_EQUAL(f.result_size(), 1u);
         ARIADNE_TESTING_EXPECT_EQUAL(neural_snapshot_sha256(neural_function_snapshot(f)), neural_snapshot_sha256(snapshot));
@@ -69,6 +74,79 @@ class TestFunction : public Testing::ContextFixture {
         ARIADNE_TESTING_EXPECT_SAME(composed[0], value[0]);
         ARIADNE_TESTING_EXPECT_SAME(expanded[0], value[0]);
         ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)neural_function_snapshot(identity));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                                      (void)neural_function_snapshot(EffectiveVectorMultivariateFunction()));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument, (void)f.derivative(2u));
+        std::ostringstream description;
+        description << f;
+        const auto expected = "NeuralFunction(2->1,sha256=" + neural_snapshot_sha256(snapshot) + ")";
+        ARIADNE_TESTING_EXPECT_EQUAL(description.str(), expected);
+    }
+
+    void test_load_saved_function() {
+        const NeuralParameterSnapshot snapshot(NeuralNetwork(1, {
+                                                                    {1, NeuralActivation::Identity}
+        }),
+                                               {2.0, 0.5});
+        const auto& work_directory = ctx().work_directory();
+        const auto manifest = (work_directory / "model.json").string();
+        const auto tensors = (work_directory / "model.safetensors").string();
+        const auto checkpoint = (work_directory / "checkpoint").string();
+        neural_save_snapshot(snapshot, manifest, tensors);
+        neural_save_snapshot_atomic(snapshot, checkpoint);
+
+        const Vector<FloatDPApproximation> point({3}, dp);
+        for (const auto& restored: {load_neural_function(manifest, tensors), load_neural_function(checkpoint)}) {
+            ARIADNE_TESTING_EXPECT_EQUAL(neural_function_snapshot(restored).values(), snapshot.values());
+            ARIADNE_TESTING_EXPECT_EQUAL(restored.argument_size(), 1u);
+            ARIADNE_TESTING_EXPECT_EQUAL(restored.result_size(), 1u);
+            const auto value = restored(point);
+            ARIADNE_TESTING_EXPECT_SAME(value[0], FloatDPApproximation(6.5_x, dp));
+        }
+    }
+
+    void test_layer_input_contracts() {
+        const NeuralParameterSnapshot snapshot(NeuralNetwork(1, {
+                                                                    {1, NeuralActivation::Identity}
+        }),
+                                               {2.0, 0.5});
+        const std::vector<FloatDPBounds> input{FloatDPBounds(3, dp)}, no_input;
+        const auto constant = [](const FloatDPBounds&, double value) {
+            return FloatDPBounds(ExactDouble(value), dp);
+        };
+        const auto accumulate = [](FloatDPBounds& sum, double weight, const FloatDPBounds& value) {
+            sum += FloatDPBounds(ExactDouble(weight), dp) * value;
+        };
+        const auto activate = [&constant](const FloatDPBounds& value, NeuralActivation activation) {
+            return neural_activate(value, activation, constant, [](const FloatDPBounds& x) { return sigmoid(x); }, [](const FloatDPBounds& x) { return softplus(x); });
+        };
+
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                                      (void)neural_affine_neuron(snapshot, 0u, 0u, no_input, constant, accumulate));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                                      (void)neural_affine_neuron(snapshot, 0u, 1u, input, constant, accumulate));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                                      (void)neural_evaluate_layers(snapshot, no_input, constant, accumulate, activate));
+        ARIADNE_TESTING_EXPECT_THROWS(std::invalid_argument,
+                                      (void)activate(input[0], static_cast<NeuralActivation>(-1)));
+
+        const auto output = neural_evaluate_layers(snapshot, input, constant, accumulate, activate);
+        ARIADNE_TESTING_REQUIRE(output.size() == 1u);
+        ARIADNE_TESTING_EXPECT_SAME(output[0], FloatDPBounds(6.5_x, dp));
+
+        const auto negative = FloatDPBounds(-2, dp);
+        const auto exp_negative = std::exp(-2.0);
+        for (const auto& [activation, expected]: {
+                 std::pair{NeuralActivation::Identity,                                -2.0},
+                 std::pair{    NeuralActivation::Relu,                                 0.0},
+                 std::pair{    NeuralActivation::Tanh,                     std::tanh(-2.0)},
+                 std::pair{ NeuralActivation::Sigmoid, exp_negative / (1.0 + exp_negative)},
+                 std::pair{NeuralActivation::Softplus,            std::log1p(exp_negative)}
+        }) {
+            const auto actual = activate(negative, activation);
+            ARIADNE_TESTING_PROVE(std::abs(actual.lower_raw().get_d() - expected) < 1e-12);
+            ARIADNE_TESTING_PROVE(std::abs(actual.upper_raw().get_d() - expected) < 1e-12);
+        }
     }
 
     void test_validated_dispatch() {
@@ -228,6 +306,8 @@ class TestFunction : public Testing::ContextFixture {
 int main(int argc, char** argv) {
     ARIADNE_TESTING_SUITE("neural_function adapter");
     ARIADNE_TESTING_ADD_TEST(TestFunction, test_affine_composition_and_identity);
+    ARIADNE_TESTING_ADD_TEST(TestFunction, test_load_saved_function);
+    ARIADNE_TESTING_ADD_TEST(TestFunction, test_layer_input_contracts);
     ARIADNE_TESTING_ADD_TEST(TestFunction, test_validated_dispatch);
     ARIADNE_TESTING_ADD_TEST(TestFunction, test_activations_and_derivatives);
     ARIADNE_TESTING_ADD_TEST(TestFunction, test_numeric_domains);

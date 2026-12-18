@@ -92,9 +92,10 @@ class NeuralFunctionRepresentation {
     explicit NeuralFunctionRepresentation(const NeuralParameterSnapshot& snapshot)
         : data_(std::make_shared<const NeuralFunctionData>(snapshot)) {}
 
-    SizeType argument_size() const { return data_->formula.argument_size(); }
-    SizeType result_size() const { return data_->formula.result_size(); }
-    EuclideanDomain domain() const { return data_->formula.domain(); }
+    // The snapshot defines the function shape for both evaluation paths.
+    EuclideanDomain domain() const { return EuclideanDomain(snapshot().network().input_dimension()); }
+    SizeType argument_size() const { return domain().dimension(); }
+    SizeType result_size() const { return snapshot().network().output_dimension(); }
 
     const NeuralParameterSnapshot& snapshot() const { return data_->evaluator.snapshot(); }
 

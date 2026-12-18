@@ -142,11 +142,13 @@ class TestTaylor : public Testing::ContextFixture {
                                           (void)ValidatedTaylorModelDP::constant(
                                               1u, FloatDPBounds(ExactDouble(value), dp), swp));
         }
-        auto upper_overflow = x;
-        upper_overflow.set_value(FloatDP(ExactDouble(1e308), dp));
-        upper_overflow.set_gradient(0u, FloatDP(ExactDouble(1e308), dp));
-        ARIADNE_TESTING_EXPECT_THROWS(std::overflow_error,
-                                      (void)evaluator.taylor(Vector<ValidatedTaylorModelDP>{upper_overflow}));
+        for (double offset: {-1e308, 1e308}) {
+            auto overflowing_model = x;
+            overflowing_model.set_value(FloatDP(ExactDouble(offset), dp));
+            overflowing_model.set_gradient(0u, FloatDP(ExactDouble(1e308), dp));
+            ARIADNE_TESTING_EXPECT_THROWS(std::overflow_error,
+                                          (void)evaluator.taylor(Vector<ValidatedTaylorModelDP>{overflowing_model}));
+        }
     }
 
     void test_input_remainder_is_preserved() {
